@@ -1,19 +1,14 @@
-
-        package com.example.transferservice.service;
+package com.example.transferservice.service;
 
 import com.example.transferservice.dto.ConfirmOperationRequest;
 import com.example.transferservice.dto.TransferRequest;
 import com.example.transferservice.model.*;
-import com.example.transferservice.repository.CardRepository;
-import com.example.transferservice.repository.OperationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -23,10 +18,10 @@ import static org.mockito.Mockito.*;
 class TransferServiceTest {
 
     @Mock
-    private CardRepository cardRepository;
+    private CardService cardService;
 
     @Mock
-    private OperationRepository operationRepository;
+    private OperationService operationService;
 
     @InjectMocks
     private TransferService transferService;
@@ -65,9 +60,9 @@ class TransferServiceTest {
 
     @Test
     void testInitiateTransferSuccess() {
-        when(cardRepository.findById("1234567812345678")).thenReturn(Optional.of(testCardFrom));
-        when(cardRepository.findById("8765432187654321")).thenReturn(Optional.of(testCardTo));
-        when(operationRepository.save(any(Operation.class))).thenAnswer(invocation -> {
+        when(cardService.getCardByNumber("1234567812345678")).thenReturn(testCardFrom);
+        when(cardService.getCardByNumber("8765432187654321")).thenReturn(testCardTo);
+        when(operationService.saveOperation(any(Operation.class))).thenAnswer(invocation -> {
             Operation op = invocation.getArgument(0);
             op.setVerificationCode("1234"); // Устанавливаем код для теста
             return op;
@@ -76,20 +71,21 @@ class TransferServiceTest {
         String operationId = transferService.initiateTransfer(transferRequest);
 
         assertNotNull(operationId);
-        verify(operationRepository, times(1)).save(any(Operation.class));
+        verify(operationService, times(1)).saveOperation(any(Operation.class));
     }
 
     @Test
     void testInitiateTransferInsufficientFunds() {
         testCardFrom.setBalance(500.0);
-        when(cardRepository.findById("1234567812345678")).thenReturn(Optional.of(testCardFrom));
+        when(cardService.getCardByNumber("1234567812345678")).thenReturn(testCardFrom);
 
         assertThrows(RuntimeException.class, () -> transferService.initiateTransfer(transferRequest));
     }
 
     @Test
     void testInitiateTransferInvalidCard() {
-        when(cardRepository.findById("1234567812345678")).thenReturn(Optional.empty());
+        when(cardService.getCardByNumber("1234567812345678"))
+                .thenThrow(new RuntimeException("Card not found: 1234567812345678"));
 
         assertThrows(RuntimeException.class, () -> transferService.initiateTransfer(transferRequest));
     }
@@ -103,11 +99,11 @@ class TransferServiceTest {
         operation.setAmount(1000);
         operation.setCurrency("RUB");
         operation.setStatus("PENDING");
-        operation.setVerificationCode("1234"); // Устанавливаем код!
+        operation.setVerificationCode("1234");
 
-        when(operationRepository.findById("test-op-id")).thenReturn(Optional.of(operation));
-        when(cardRepository.findById("1234567812345678")).thenReturn(Optional.of(testCardFrom));
-        when(cardRepository.findById("8765432187654321")).thenReturn(Optional.of(testCardTo));
+        when(operationService.getOperationById("test-op-id")).thenReturn(operation);
+        when(cardService.getCardByNumber("1234567812345678")).thenReturn(testCardFrom);
+        when(cardService.getCardByNumber("8765432187654321")).thenReturn(testCardTo);
 
         ConfirmOperationRequest confirmRequest = new ConfirmOperationRequest();
         confirmRequest.setOperationId("test-op-id");
@@ -118,6 +114,8 @@ class TransferServiceTest {
         assertTrue(result);
         assertEquals("SUCCESS", operation.getStatus());
         assertNotNull(operation.getConfirmedAt());
+        verify(cardService, times(2)).saveCard(any(Card.class));
+        verify(operationService, times(1)).saveOperation(any(Operation.class));
     }
 
     @Test
@@ -129,9 +127,9 @@ class TransferServiceTest {
         operation.setAmount(1000);
         operation.setCurrency("RUB");
         operation.setStatus("PENDING");
-        operation.setVerificationCode("1234"); // Устанавливаем код!
+        operation.setVerificationCode("1234");
 
-        when(operationRepository.findById("test-op-id")).thenReturn(Optional.of(operation));
+        when(operationService.getOperationById("test-op-id")).thenReturn(operation);
 
         ConfirmOperationRequest confirmRequest = new ConfirmOperationRequest();
         confirmRequest.setOperationId("test-op-id");
@@ -148,10 +146,10 @@ class TransferServiceTest {
         operation.setCardToNumber("8765432187654321");
         operation.setAmount(1000);
         operation.setCurrency("RUB");
-        operation.setStatus("SUCCESS"); // Уже обработано!
+        operation.setStatus("SUCCESS");
         operation.setVerificationCode("1234");
 
-        when(operationRepository.findById("test-op-id")).thenReturn(Optional.of(operation));
+        when(operationService.getOperationById("test-op-id")).thenReturn(operation);
 
         ConfirmOperationRequest confirmRequest = new ConfirmOperationRequest();
         confirmRequest.setOperationId("test-op-id");
@@ -159,4 +157,5 @@ class TransferServiceTest {
 
         assertThrows(RuntimeException.class, () -> transferService.confirmOperation(confirmRequest));
     }
+
 }

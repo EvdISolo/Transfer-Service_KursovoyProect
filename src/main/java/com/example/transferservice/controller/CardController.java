@@ -1,7 +1,7 @@
 package com.example.transferservice.controller;
 
 import com.example.transferservice.model.Card;
-import com.example.transferservice.repository.CardRepository;
+import com.example.transferservice.service.CardService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -9,29 +9,29 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/cards")
+@CrossOrigin(origins = "*")  // Можно настроить по необходимости
 public class CardController {
 
-    private final CardRepository cardRepository;
+    private final CardService cardService;
 
-    public CardController(CardRepository cardRepository) {
-        this.cardRepository = cardRepository;
+    public CardController(CardService cardService) {
+        this.cardService = cardService;
     }
 
     @GetMapping
     public List<Card> getAllCards() {
-        return cardRepository.findAll();
+        return cardService.getAllCards();
     }
 
     @PostMapping
     public ResponseEntity<Card> createCard(@RequestBody Card card) {
-        Card savedCard = cardRepository.save(card);
+        Card savedCard = cardService.saveCard(card);
         return ResponseEntity.ok(savedCard);
     }
 
     @GetMapping("/{cardNumber}")
     public ResponseEntity<Card> getCard(@PathVariable String cardNumber) {
-        return cardRepository.findById(cardNumber)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+        Card card = cardService.getCardByNumber(cardNumber);
+        return ResponseEntity.ok(card);
     }
 }
